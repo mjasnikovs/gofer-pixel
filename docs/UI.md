@@ -1,9 +1,7 @@
----
-name: gofer-ui
-description: Required before writing or changing any Gofer UI — components under src/components, anything in src/theme, any Astryx component, any panel/tab/button/input/empty-state layout. Use when adding a view, restyling one, picking a Button variant, choosing a colour or surface, adding a placeholder, or reviewing a screenshot of the app. Triggers: "add a panel", "new tab", "style this", "it looks flat", "hierarchy", "contrast", "placeholder", "which variant", Astryx, theme tokens, gofer-theme.css.
----
-
 # Gofer UI
+
+Read this before writing or changing any UI — components under `src/components`, anything in
+`src/theme`, any Astryx component, any panel/tab/button/input/empty-state layout.
 
 Astryx ships the design guidance. Read it — do not reason about visual design from memory.
 

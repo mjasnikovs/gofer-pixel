@@ -41,5 +41,4 @@ not gate `check`, runs one worker, and needs
 
 `bun run check` is the gate — format, lint, typecheck and test, no browser.
 `noUncheckedIndexedAccess` plus type-aware strict lint **bans `!` on indexed access**; use
-`?? fallback` or a guard. Imports are extensionless. Read `skills/gofer-ui/SKILL.md` before touching
-the theme.
+`?? fallback` or a guard. Imports are extensionless. Read `docs/UI.md` before touching the theme.

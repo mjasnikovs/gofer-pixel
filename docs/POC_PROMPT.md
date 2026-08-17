@@ -42,11 +42,11 @@ falls back to software. This test is the reason the architecture works; write it
 viewport, not after.
 
 **3. `src/theme/theme.ts` plus the astryx theme build.** The mockups are a dark, dense tool chrome —
-a distinct body, surface and elevated-panel ramp, not one grey everywhere. Read
-`skills/gofer-ui/SKILL.md` first and run the `astryx docs` commands it names; that skill exists
-because a sibling project shipped a screen that measured 89.5 % one colour. Re-add the `theme`
-script to package.json pointing at the real file. Getting this right early is not polish — "does it
-look good" is one of the things being proven.
+a distinct body, surface and elevated-panel ramp, not one grey everywhere. Read `docs/UI.md` first
+and run the `astryx docs` commands it names; that document exists because a sibling project shipped
+a screen that measured 89.5 % one colour. Re-add the `theme` script to package.json pointing at the
+real file. Getting this right early is not polish — "does it look good" is one of the things being
+proven.
 
 **4. The viewport.** A WebGL2 canvas running the shader, orbit / pan / zoom, one hard-coded lit
 model loaded from `legacy/assets/car.vox` via a `.vox` reader (`legacy/src/vox/vox-file.ts` is
