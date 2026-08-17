@@ -1,0 +1,77 @@
+export const EDIT_TOOL = {
+    type: 'function',
+    function: {
+        name: 'apply_voxel_edits',
+        description:
+            'Apply a batch of palette, inclusive fill/clear-box, and individual-voxel operations in order.',
+        parameters: {
+            type: 'object',
+            properties: {
+                materials: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {name: {type: 'string'}, color: {type: 'string'}},
+                        required: ['name', 'color'],
+                        additionalProperties: false
+                    }
+                },
+                fills: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            min: {
+                                type: 'array',
+                                items: {type: 'integer'},
+                                minItems: 3,
+                                maxItems: 3
+                            },
+                            max: {
+                                type: 'array',
+                                items: {type: 'integer'},
+                                minItems: 3,
+                                maxItems: 3
+                            },
+                            material: {type: 'string'}
+                        },
+                        required: ['min', 'max', 'material'],
+                        additionalProperties: false
+                    }
+                },
+                clears: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            min: {
+                                type: 'array',
+                                items: {type: 'integer'},
+                                minItems: 3,
+                                maxItems: 3
+                            },
+                            max: {
+                                type: 'array',
+                                items: {type: 'integer'},
+                                minItems: 3,
+                                maxItems: 3
+                            }
+                        },
+                        required: ['min', 'max'],
+                        additionalProperties: false
+                    }
+                },
+                voxels: {
+                    type: 'array',
+                    items: {type: 'array', minItems: 4, maxItems: 4}
+                }
+            },
+            additionalProperties: false
+        }
+    }
+} as const
+
+export const FORCED_EDIT = {
+    type: 'function',
+    function: {name: 'apply_voxel_edits'}
+} as const

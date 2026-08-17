@@ -11,6 +11,7 @@ import {initialObjects} from '../doc/objects'
 import {NO_SYMMETRY} from '../doc/symmetry'
 import {handle} from './handle'
 import {fakeGl, withFakeGl} from '../../test/fake-gl'
+import type {Generator} from '../gen/types'
 
 const volume = readVox(
     new Uint8Array(await Bun.file(new URL('../assets/car.vox', import.meta.url)).arrayBuffer())
@@ -24,7 +25,8 @@ const volume = readVox(
  */
 const mount = async (
     store: Store = memoryStore(),
-    files: Files = memoryFiles()
+    files: Files = memoryFiles(),
+    generator?: Generator
 ): Promise<{root: Root; host: HTMLElement}> => {
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -36,21 +38,21 @@ const mount = async (
                 name='car.vox'
                 store={store}
                 files={files}
+                generator={generator}
             />
         )
     })
     return {root, host}
 }
 
-/** The document as `saveDocument` wants it, with nothing interesting in the version-2 half. */
+/** The document as `saveDocument` wants it. */
 const asSaved = (grid = volume) => ({
     volume: grid,
     objects: initialObjects(grid),
     cameras: [],
     references: [],
     symmetry: NO_SYMMETRY,
-    output: DEFAULT_OUTPUT,
-    origin: undefined
+    output: DEFAULT_OUTPUT
 })
 
 const unmount = async ({root, host}: {root: Root; host: HTMLElement}): Promise<void> => {
@@ -308,21 +310,80 @@ test('a .gpix on the disk opens over what is on screen', async () => {
     await unmount(mounted)
 })
 
-/*
- * Generation is gone — `src/gen/` was removed and the menu item that opened it is disabled. What
- * is left is `GenerateDialog.tsx`, a shell nothing in the running app can reach, so the two tests
- * that lived here (the menu reaching the pipeline, a candidate landing in the document) went with
- * the code they were about. The one claim worth keeping is that the row is still there and greyed.
- */
-test('the generate menu item is present and disabled', async () => {
-    const mounted = await mount()
+test('the generate menu item opens the local-Qwen dialog', async () => {
+    const generator: Generator = {
+        model: async () => 'Qwen-test',
+        generate: async request => ({
+            volume: createVolume(32, 32, 32),
+            prompt: request.prompt,
+            attempts: 1
+        })
+    }
+    const mounted = await mount(memoryStore(), memoryFiles(), generator)
 
     await act(async () => {
         control(mounted.host, 'Main menu').click()
     })
     const item = menuItem('Generate a model…')
+    expect(item.getAttribute('aria-disabled') ?? item.getAttribute('disabled')).toBeNull()
+    await act(async () => {
+        item.click()
+    })
+    expect(openDialogTitle()).toBe('Generate a model')
+    expect(document.body.textContent).toContain('Qwen-test')
 
-    expect(item.getAttribute('aria-disabled') ?? item.getAttribute('disabled')).not.toBeNull()
+    await unmount(mounted)
+})
+
+test('selecting a generated candidate replaces the document and forgets its save target', async () => {
+    const built = createVolume(32, 32, 32)
+    built.data[0] = 1
+    built.palette.set([200, 40, 30, 255], 4)
+    let forgot = false
+    const files: Files = {
+        ...memoryFiles(),
+        forget: () => {
+            forgot = true
+        }
+    }
+    const generator: Generator = {
+        model: async () => 'Qwen-test',
+        generate: async request => ({volume: built, prompt: request.prompt, attempts: 1})
+    }
+    const mounted = await mount(memoryStore(), files, generator)
+
+    await act(async () => {
+        control(mounted.host, 'Main menu').click()
+    })
+    await act(async () => {
+        menuItem('Generate a model…').click()
+    })
+    const field = document.querySelector<HTMLTextAreaElement>('dialog[open] textarea')
+    if (!field) throw new Error('no prompt field')
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+    await act(async () => {
+        setter?.call(field, 'Create a red apple with one leaf')
+        field.dispatchEvent(new Event('input', {bubbles: true}))
+    })
+    await act(async () => {
+        control(document.body, 'Generate').click()
+        await Promise.resolve()
+        await Promise.resolve()
+    })
+    await act(async () => {
+        control(document.body, 'Use candidate 1').click()
+    })
+
+    expect(forgot).toBe(true)
+    expect(handle.state?.doc).toEqual({name: 'untitled', savedAt: undefined, dirty: true})
+    expect(handle.state?.prompt).toBe('Create a red apple with one leaf')
+    expect([handle.state?.volume.sx, handle.state?.volume.sy, handle.state?.volume.sz]).toEqual([
+        32, 32, 32
+    ])
+    expect(handle.state?.objects.list.map(object => object.name)).toEqual([
+        'red apple with one leaf'
+    ])
+    expect(openDialogTitle()).toBe('')
 
     await unmount(mounted)
 })

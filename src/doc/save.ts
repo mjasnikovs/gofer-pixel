@@ -1,7 +1,7 @@
 import type {NamedCamera} from './cameras'
 import type {Objects} from './objects'
 import {readReference, type Reference} from './reference'
-import {NO_SYMMETRY, type Symmetry} from './symmetry'
+import type {Symmetry} from './symmetry'
 import type {SheetMap} from '../sheet/sheet'
 import type {Volume} from '../render/volume'
 import {fromBase64, toBase64} from '../image/base64'
@@ -32,34 +32,20 @@ export interface SavedDocument {
     readonly emissive: string
     readonly objects: Objects
     readonly cameras: readonly NamedCamera[]
-    /** Version 2. Reference art — `FEATURESET.md` §33. */
+    /** Reference art — `FEATURESET.md` §33. */
     readonly references: readonly Reference[]
-    /** Version 2. Draw-time mirroring — `FEATURESET.md` §10. */
+    /** Draw-time mirroring — `FEATURESET.md` §10. */
     readonly symmetry: Symmetry
-    /** Version 2. What the sheet is packed and written as — `FEATURESET.md` §16, §37, §38. */
+    /** What the sheet is packed and written as — `FEATURESET.md` §16, §37, §38. */
     readonly output: SavedOutput
+    /** The text that generated this model, and the only generation provenance kept. */
+    readonly prompt?: string
 }
 
-/**
- * `1` is what shipped as the autosave-only format, and it is still read.
- *
- * Refusing an old one would throw away the crash recovery of every artist who upgrades mid-session,
- * which is the one moment `FEATURESET.md` §32 exists for. Older payloads load with the newer fields
- * at their defaults, because none of them can be inferred and a guess would be a lie about their
- * document.
- *
- * Version 3 added an `origin` — what generated a model, when `src/gen/` did. The generator is gone
- * and so is the field: a v3 file still loads whole, and its provenance line is read past rather
- * than kept, because nothing left in the app can produce one or show one.
- *
- * `4` is the one exception to "older payloads load at their defaults", and it is worth the words:
- * a v1–v3 file has no `cellH` because a sprite cell could only be square, so the height is not
- * missing — it is `cell`, stated once. Defaulting it to 64 would resize every old document's
- * export. See `readOutput`.
- */
-export type SaveVersion = 1 | 2 | 3 | 4
+/** Development format reset: there are no released files or migrations to preserve yet. */
+export type SaveVersion = 1
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 1
 
 /**
  * The export settings, which belong to the model rather than to the session.
@@ -124,6 +110,7 @@ export interface Document {
     readonly references: readonly Reference[]
     readonly symmetry: Symmetry
     readonly output: SavedOutput
+    readonly prompt?: string
 }
 
 export const saveDocument = (document: Document, name: string, at = Date.now()): SavedDocument => {
@@ -144,7 +131,8 @@ export const saveDocument = (document: Document, name: string, at = Date.now()):
         cameras: document.cameras,
         references: document.references,
         symmetry: document.symmetry,
-        output: document.output
+        output: document.output,
+        ...(document.prompt === undefined ? {} : {prompt: document.prompt})
     }
 }
 
@@ -162,13 +150,7 @@ export interface LoadedDocument extends Document {
     readonly version: SaveVersion
 }
 
-/**
- * What a version-1 file, and anything a version-2 file left out, becomes.
- *
- * `DEFAULT_OUTPUT` repeats the numbers `initialState` starts a document on, and repeating them is
- * deliberate: the format must be able to say what a missing field means without asking the app,
- * because the app is allowed to change its mind about a default and old files are not.
- */
+/** Export settings for a fresh document. */
 export const DEFAULT_OUTPUT: SavedOutput = {
     cell: 64,
     cellH: 64,
@@ -179,28 +161,35 @@ export const DEFAULT_OUTPUT: SavedOutput = {
 }
 
 const readOutput = (value: unknown): SavedOutput | undefined => {
-    if (value === undefined) return DEFAULT_OUTPUT
     if (typeof value !== 'object' || value === null) return undefined
     const {cell, cellH, padding, bounds, preset, presets} = value as Record<string, unknown>
     if (typeof cell !== 'number' || !(cell > 0)) return undefined
+    if (typeof cellH !== 'number' || !(cellH > 0)) return undefined
     if (typeof padding !== 'number' || !(padding >= 0)) return undefined
+    if (typeof bounds !== 'boolean') return undefined
     if (typeof preset !== 'string' || !Array.isArray(presets)) return undefined
     return {
         cell,
-        // A file written before cells could be oblong said one number and meant a square. That is
-        // not a gap to guess at: it is the whole of what the artist chose, so it fills both.
-        cellH: typeof cellH === 'number' && cellH > 0 ? cellH : cell,
+        cellH,
         padding,
-        bounds: bounds === true,
+        bounds,
         preset,
         presets: presets as SavedOutput['presets']
     }
 }
 
-const readSymmetry = (value: unknown): Symmetry => {
-    if (typeof value !== 'object' || value === null) return NO_SYMMETRY
+const readSymmetry = (value: unknown): Symmetry | undefined => {
+    if (typeof value !== 'object' || value === null) return undefined
     const {x, y, z, radial} = value as Record<string, unknown>
-    return {x: x === true, y: y === true, z: z === true, radial: radial === true}
+    if (
+        typeof x !== 'boolean'
+        || typeof y !== 'boolean'
+        || typeof z !== 'boolean'
+        || typeof radial !== 'boolean'
+    ) {
+        return undefined
+    }
+    return {x, y, z, radial}
 }
 
 export const loadDocument = (text: string): LoadedDocument | undefined => {
@@ -217,7 +206,7 @@ export const loadDocument = (text: string): LoadedDocument | undefined => {
     const saved: Record<string, unknown> = {...parsed}
     if (saved['format'] !== 'gofer-pixel/document') return undefined
     const version = saved['version']
-    if (version !== 1 && version !== 2 && version !== 3 && version !== 4) return undefined
+    if (version !== SAVE_VERSION) return undefined
 
     const size = saved['size']
     if (!Array.isArray(size) || size.length !== 3) return undefined
@@ -225,7 +214,7 @@ export const loadDocument = (text: string): LoadedDocument | undefined => {
     if (typeof sx !== 'number' || typeof sy !== 'number' || typeof sz !== 'number') return undefined
     if (!(sx > 0 && sy > 0 && sz > 0)) return undefined
 
-    const {data, owner, palette, emissive, objects, cameras} = saved
+    const {data, owner, palette, emissive, objects, cameras, name, at, prompt} = saved
     if (
         typeof data !== 'string'
         || typeof owner !== 'string'
@@ -234,25 +223,25 @@ export const loadDocument = (text: string): LoadedDocument | undefined => {
         || typeof objects !== 'object'
         || objects === null
         || !Array.isArray(cameras)
+        || typeof name !== 'string'
+        || typeof at !== 'number'
+        || (prompt !== undefined && typeof prompt !== 'string')
     ) {
         return undefined
     }
 
     const output = readOutput(saved['output'])
-    if (!output) return undefined
+    const symmetry = readSymmetry(saved['symmetry'])
+    if (!output || !symmetry || !Array.isArray(saved['references'])) return undefined
 
     /*
      * A reference that will not read is dropped, not fatal. It is art to trace over rather than the
      * model, so losing one costs a re-drop; refusing the whole file over it would cost the voxels.
      * That is the opposite call from the grid above, and the difference is what is at stake.
      */
-    const references =
-        saved['references'] === undefined ? []
-        : Array.isArray(saved['references']) ?
-            saved['references']
-                .map(readReference)
-                .filter((entry): entry is Reference => entry !== undefined)
-        :   []
+    const references = saved['references']
+        .map(readReference)
+        .filter((entry): entry is Reference => entry !== undefined)
 
     return {
         volume: {
@@ -267,10 +256,11 @@ export const loadDocument = (text: string): LoadedDocument | undefined => {
         objects: objects as Objects,
         cameras: cameras as readonly NamedCamera[],
         references,
-        symmetry: readSymmetry(saved['symmetry']),
+        symmetry,
         output,
-        name: typeof saved['name'] === 'string' ? saved['name'] : 'Recovered',
-        at: typeof saved['at'] === 'number' ? saved['at'] : 0,
+        ...(typeof prompt === 'string' ? {prompt} : {}),
+        name,
+        at,
         version
     }
 }

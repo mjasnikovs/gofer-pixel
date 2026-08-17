@@ -1959,6 +1959,26 @@ test('a new project is empty, its own size, and clean', () => {
     expect(made.color).toBeGreaterThan(0)
 })
 
+test('an accepted generated model is one unsaved untitled object with its prompt', () => {
+    const generated = createVolume(32, 32, 32, volume.palette)
+    generated.data[0] = 1
+    const made = reduce(fresh(), {
+        type: 'generated',
+        volume: generated,
+        prompt: 'A red apple with one leaf',
+        objectName: 'Red apple with one leaf',
+        name: 'untitled'
+    })
+
+    expect([made.volume.sx, made.volume.sy, made.volume.sz]).toEqual([32, 32, 32])
+    expect(made.doc).toEqual({name: 'untitled', savedAt: undefined, dirty: true})
+    expect(made.prompt).toBe('A red apple with one leaf')
+    expect(made.objects.list.map(object => object.name)).toEqual(['Red apple with one leaf'])
+    expect(made.volume.owner[0]).toBe(1)
+    expect(made.references).toEqual([])
+    expect(made.history.past).toEqual([])
+})
+
 /*
  * Opening a file used to keep the *current* references and presets, which was right when a
  * snapshot restore was the only caller and wrong the moment a second project could be opened.

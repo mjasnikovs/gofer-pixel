@@ -1,6 +1,9 @@
 import {useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react'
 import {shownVolume} from '../doc/objects'
 import {saveDocument} from '../doc/save'
+import {DEFAULT_NAME} from '../doc/templates'
+import {nameFromPrompt} from '../gen/prompt'
+import type {Generator} from '../gen/types'
 import type {Files} from '../doc/files'
 import {clearSnapshots, putSnapshot, snapshots, type Store} from '../doc/store'
 import type {Volume} from '../render/volume'
@@ -95,7 +98,8 @@ export const App = ({
     name,
     opened,
     store,
-    files
+    files,
+    generator
 }: {
     volume: Volume
     name: string
@@ -119,6 +123,8 @@ export const App = ({
      * only way to say so is to refuse to make one here.
      */
     files: Files
+    /** Replaced by a memory generator in tests; production uses localhost:8080. */
+    generator?: Generator | undefined
 }) => {
     const [state, dispatch] = useReducer(reduce, source, start => initialState(start, name, opened))
     // Everything below reads the *document's* volume, not the one the file was opened with. They
@@ -421,8 +427,20 @@ export const App = ({
 
             {dialog.kind === 'generate' && (
                 <GenerateDialog
+                    generator={generator}
                     onClose={() => {
                         take(closed())
+                    }}
+                    onAccept={candidate => {
+                        files.forget()
+                        take(closed())
+                        dispatch({
+                            type: 'generated',
+                            volume: candidate.volume,
+                            prompt: candidate.prompt,
+                            objectName: nameFromPrompt(candidate.prompt),
+                            name: DEFAULT_NAME
+                        })
                     }}
                 />
             )}

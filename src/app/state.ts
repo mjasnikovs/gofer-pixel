@@ -287,6 +287,8 @@ export interface AppState extends Gesture, Chrome, Views {
      * the document dirty — which is exactly the distinction `Chrome`'s doc comment draws.
      */
     readonly output: SavedOutput
+    /** The prompt that created a generated document; absent for hand-made and imported work. */
+    readonly prompt: string | undefined
     /** Pixel art to build against, one image per plane — `FEATURESET.md` §33. */
     readonly references: readonly Reference[]
 
@@ -358,6 +360,7 @@ export type AppAction =
     | {type: 'import-image'; volume: Volume; name: string}
     | {type: 'open'; document: OpenedDocument}
     | {type: 'new'; volume: Volume; objects: Objects; name: string}
+    | {type: 'generated'; volume: Volume; prompt: string; objectName: string; name: string}
     | {type: 'saved'; name: string; at: number}
     | {type: 'slice'; on: boolean}
     | {type: 'slice-step'; delta: number}
@@ -425,6 +428,7 @@ export const initialState = (source: Volume, name: string, opened?: OpenedDocume
             /* An empty or missing name means the default — see `presetNamed`. */
             preset: presetNamed(saved?.preset)
         },
+        prompt: opened?.prompt,
         references: opened?.references ?? [],
         preview: 64,
         history: EMPTY_HISTORY,
@@ -921,6 +925,19 @@ const step = (state: AppState, action: AppAction): AppState => {
                 output: DEFAULT_OUTPUT
             })
 
+        case 'generated':
+            return initialState(action.volume, action.name, {
+                name: action.name,
+                volume: action.volume,
+                objects: initialObjects(action.volume, action.objectName),
+                cameras: [],
+                references: [],
+                symmetry: NO_SYMMETRY,
+                output: DEFAULT_OUTPUT,
+                prompt: action.prompt,
+                unsaved: true
+            })
+
         case 'saved':
             return {...state, doc: {name: action.name, savedAt: action.at, dirty: false}}
 
@@ -1027,7 +1044,8 @@ const DOCUMENT_FIELDS = [
     'references',
     'symmetry',
     // Everything an export writes, in one field — `SavedOutput`. It used to be five entries here.
-    'output'
+    'output',
+    'prompt'
 ] as const satisfies readonly (keyof AppState)[]
 
 /**
@@ -1055,7 +1073,8 @@ export const asDocument = (state: AppState): Document => ({
     cameras: state.cameras,
     references: state.references,
     symmetry: state.symmetry,
-    output: state.output
+    output: state.output,
+    ...(state.prompt === undefined ? {} : {prompt: state.prompt})
 })
 
 export const reduce = (state: AppState, action: AppAction): AppState => {

@@ -1582,17 +1582,98 @@ body,
     margin-top: 8px;
 }
 
-/*
- * The generate dialog — a shell with nothing behind it, since `src/gen/` was removed.
- *
- * One rule left, and it is the one the empty dialog still needs: a column with room between the
- * sentence and the button. Everything else — the candidate grid, the cards, the pending pulse, the
- * folded experiments block — went with the code it was drawn for.
- */
 .generate {
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+.generate-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr 132px;
+    align-items: end;
+    gap: 16px;
+}
+
+.generate-candidates {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    gap: 10px;
+}
+
+.generate-candidate {
+    min-height: 178px;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-container);
+    background: var(--color-background-card);
+    color: var(--color-text-primary);
+}
+
+.generate-completed {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.generate-completed:hover {
+    border-color: var(--color-accent);
+    background: var(--color-overlay-hover);
+}
+
+.generate-thumbnail {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    image-rendering: pixelated;
+}
+
+.generate-attempts {
+    color: var(--color-text-disabled);
+    font-size: var(--font-size-supporting);
+}
+
+.generate-waiting,
+.generate-failed {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+}
+
+.generate-placeholder {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--radius-element);
+    background: var(--color-background-muted);
+}
+
+.generate-waiting[data-status='running'] .generate-placeholder {
+    animation: generate-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.generate-failed {
+    border-color: var(--color-warning);
+}
+
+@keyframes generate-pulse {
+    from {
+        opacity: 0.35;
+    }
+    to {
+        opacity: 0.8;
+    }
+}
+
+@media (max-width: 680px) {
+    .generate-controls {
+        grid-template-columns: 1fr;
+    }
 }
 
 /*

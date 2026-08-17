@@ -1,57 +1,299 @@
 import {Button} from '@astryxdesign/core/Button'
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog'
+import {NumberInput} from '@astryxdesign/core/NumberInput'
+import {Slider} from '@astryxdesign/core/Slider'
 import {Text} from '@astryxdesign/core/Text'
+import {TextArea} from '@astryxdesign/core/TextArea'
+import {useEffect, useMemo, useRef, useState} from 'react'
+import {eightDirections} from '../doc/cameras'
+import {generateBatch} from '../gen/batch'
+import {qwenGenerator} from '../gen/client'
+import type {CandidateResult, Complexity, GeneratedCandidate, Generator} from '../gen/types'
+import {Thumbnail} from './Thumbnail'
 
-/**
- * The shell of the generate dialog, with nothing behind it.
- *
- * `src/gen/` is gone — the local-AI pipeline, the worked-example bank, the scorers, the flags and
- * every measurement written against them. What is left is this dialog and the menu item that would
- * open it, and that item is disabled in `Header.tsx`, so nothing in the running app reaches here.
- *
- * It is kept rather than deleted because the region is still in `docs/featureset.png` and the
- * intent has not been dropped, only the implementation. Whatever replaces the pipeline arrives
- * behind this same door: one dialog, opened from the main menu, handing back a finished model.
- *
- * The old shape is in git. None of the ports it took survive here, because a port with nothing on
- * the other end is a claim about code that does not exist.
- */
-export const GenerateDialog = ({onClose}: {onClose: () => void}) => (
-    <Dialog
-        isOpen
-        purpose='form'
-        width={420}
-        onOpenChange={open => {
-            if (!open) onClose()
-        }}
-    >
-        <DialogHeader
-            title='Generate a model'
-            subtitle='Nothing is behind this yet.'
-            onOpenChange={open => {
-                if (!open) onClose()
-            }}
-        />
+const LOCAL_QWEN = qwenGenerator()
+const COMPLEXITIES: readonly Complexity[] = ['simple', 'medium', 'complex']
 
-        <div
-            className='generate'
-            data-testid='generate-dialog'
-        >
-            <Text
-                type='supporting'
-                color='disabled'
+type CandidateState = {readonly status: 'pending'} | {readonly status: 'running'} | CandidateResult
+
+const aborted = (error: unknown): boolean =>
+    error instanceof DOMException && error.name === 'AbortError'
+
+const Candidate = ({
+    index,
+    state,
+    onAccept
+}: {
+    index: number
+    state: CandidateState
+    onAccept: (candidate: GeneratedCandidate) => void
+}) => {
+    if (state.status === 'pending' || state.status === 'running') {
+        return (
+            <div
+                className='generate-candidate generate-waiting'
+                data-status={state.status}
             >
-                Model generation has been removed. The menu item that opens this is disabled.
-            </Text>
-
-            <div className='dialog-actions'>
-                <Button
-                    label='Close'
-                    variant='ghost'
-                    size='sm'
-                    onClick={onClose}
-                />
+                <div className='generate-placeholder' />
+                <Text type='supporting'>
+                    {state.status === 'running' ? 'Generating…' : `Candidate ${String(index + 1)}`}
+                </Text>
             </div>
-        </div>
-    </Dialog>
-)
+        )
+    }
+    if (state.status === 'failed') {
+        return (
+            <div
+                className='generate-candidate generate-failed'
+                data-status='failed'
+            >
+                <Text type='body'>Candidate {String(index + 1)} failed</Text>
+                <Text
+                    type='supporting'
+                    color='disabled'
+                >
+                    {state.failure.error}
+                </Text>
+            </div>
+        )
+    }
+    const camera = eightDirections(state.candidate.volume).find(view => view.name === 'Front Left')
+    if (!camera) throw new Error('the eight-direction ring has no Front Left camera')
+    return (
+        <button
+            type='button'
+            className='generate-candidate generate-completed'
+            data-status='completed'
+            aria-label={`Use candidate ${String(index + 1)}`}
+            onClick={() => {
+                onAccept(state.candidate)
+            }}
+        >
+            <Thumbnail
+                volume={state.candidate.volume}
+                camera={camera.camera}
+                size={128}
+                className='generate-thumbnail'
+            />
+            <span>Candidate {String(index + 1)}</span>
+            <span className='generate-attempts'>
+                {state.candidate.attempts === 1 ?
+                    '1 attempt'
+                :   `${String(state.candidate.attempts)} attempts`}
+            </span>
+        </button>
+    )
+}
+
+export const GenerateDialog = ({
+    onClose,
+    onAccept,
+    generator = LOCAL_QWEN
+}: {
+    onClose: () => void
+    onAccept: (candidate: GeneratedCandidate) => void
+    generator?: Generator | undefined
+}) => {
+    const [prompt, setPrompt] = useState('')
+    const [count, setCount] = useState(1)
+    const [complexityIndex, setComplexityIndex] = useState(1)
+    const [model, setModel] = useState<string>()
+    const [serverError, setServerError] = useState<string>()
+    const [candidates, setCandidates] = useState<readonly CandidateState[]>([])
+    const [generating, setGenerating] = useState(false)
+    const controller = useRef<AbortController | undefined>(undefined)
+    const complexity = COMPLEXITIES[complexityIndex] ?? 'medium'
+
+    const stop = (): void => {
+        controller.current?.abort()
+        controller.current = undefined
+    }
+
+    useEffect(() => {
+        const probe = new AbortController()
+        controller.current = probe
+        void generator.model(probe.signal).then(
+            name => {
+                setModel(name)
+                setServerError(undefined)
+            },
+            (error: unknown) => {
+                if (!aborted(error)) {
+                    setServerError(error instanceof Error ? error.message : String(error))
+                }
+            }
+        )
+        return () => {
+            probe.abort()
+        }
+    }, [generator])
+
+    const ready = prompt.trim().length > 0 && model !== undefined && !generating
+    const resultCount = useMemo(
+        () => candidates.filter(candidate => candidate.status === 'completed').length,
+        [candidates]
+    )
+
+    const close = (): void => {
+        stop()
+        onClose()
+    }
+
+    const start = (): void => {
+        if (!ready) return
+        stop()
+        const active = new AbortController()
+        controller.current = active
+        setGenerating(true)
+        setCandidates(Array.from({length: count}, () => ({status: 'pending'}) as const))
+        const markRunning = (index: number): void => {
+            setCandidates(current =>
+                current.map((candidate, at) => (at === index ? {status: 'running'} : candidate))
+            )
+        }
+        markRunning(0)
+        void generateBatch(generator, {
+            prompt: prompt.trim(),
+            complexity,
+            count,
+            signal: active.signal,
+            onResult: (index, result) => {
+                setCandidates(current =>
+                    current.map((candidate, at) => (at === index ? result : candidate))
+                )
+                if (index + 1 < count) markRunning(index + 1)
+            }
+        }).then(
+            () => {
+                setGenerating(false)
+                controller.current = undefined
+            },
+            (error: unknown) => {
+                if (aborted(error)) return
+                setServerError(error instanceof Error ? error.message : String(error))
+                setGenerating(false)
+                controller.current = undefined
+            }
+        )
+    }
+
+    return (
+        <Dialog
+            isOpen
+            purpose='form'
+            width={760}
+            onOpenChange={open => {
+                if (!open) close()
+            }}
+        >
+            <DialogHeader
+                title='Generate a model'
+                subtitle='Qwen builds independent candidates in a strict 32 × 32 × 32 voxel grid.'
+                onOpenChange={open => {
+                    if (!open) close()
+                }}
+            />
+
+            <div
+                className='generate'
+                data-testid='generate-dialog'
+            >
+                <TextArea
+                    label='Prompt'
+                    description='Describe one object and the silhouette, parts, colours, and orientation that identify it.'
+                    value={prompt}
+                    rows={4}
+                    isDisabled={generating}
+                    onChange={setPrompt}
+                    placeholder='A compact red race car with four attached wheels, dark windows, headlights, and a rear spoiler…'
+                />
+
+                <div className='generate-controls'>
+                    <Slider
+                        label='Candidates'
+                        min={1}
+                        max={12}
+                        step={1}
+                        value={count}
+                        isDisabled={generating}
+                        valueDisplay='text'
+                        formatValue={value => String(value)}
+                        onChange={setCount}
+                    />
+                    <Slider
+                        label='Complexity'
+                        min={0}
+                        max={2}
+                        step={1}
+                        value={complexityIndex}
+                        isDisabled={generating}
+                        valueDisplay='text'
+                        marks={COMPLEXITIES.map((name, value) => ({value, label: name}))}
+                        formatValue={value => COMPLEXITIES[value] ?? 'medium'}
+                        onChange={setComplexityIndex}
+                    />
+                    <NumberInput
+                        label='Temperature'
+                        value={0}
+                        size='sm'
+                        isDisabled
+                        disabledMessage='Fixed at zero while the generation pipeline is validated.'
+                        onChange={() => undefined}
+                    />
+                </div>
+
+                <Text
+                    type='supporting'
+                    color={serverError ? 'primary' : 'disabled'}
+                >
+                    {serverError
+                        ?? (model ? `Ready: ${model}` : 'Connecting to Qwen at localhost:8080…')}
+                </Text>
+
+                {candidates.length > 0 && (
+                    <div
+                        className='generate-candidates'
+                        aria-label='Generated candidates'
+                    >
+                        {candidates.map((candidate, index) => (
+                            <Candidate
+                                key={index}
+                                index={index}
+                                state={candidate}
+                                onAccept={accepted => {
+                                    stop()
+                                    onAccept(accepted)
+                                }}
+                            />
+                        ))}
+                    </div>
+                )}
+
+                <div className='dialog-actions'>
+                    {generating && (
+                        <Text
+                            type='supporting'
+                            color='disabled'
+                        >
+                            {String(resultCount)} of {String(count)} complete
+                        </Text>
+                    )}
+                    <span className='spacer' />
+                    <Button
+                        label='Cancel'
+                        variant='ghost'
+                        size='sm'
+                        onClick={close}
+                    />
+                    <Button
+                        label={generating ? 'Generating…' : 'Generate'}
+                        variant='primary'
+                        size='sm'
+                        isDisabled={!ready}
+                        onClick={start}
+                    />
+                </div>
+            </div>
+        </Dialog>
+    )
+}

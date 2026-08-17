@@ -2,7 +2,7 @@ import {expect, test} from 'bun:test'
 import {createVolume, setVoxel, voxelAt} from '../render/volume'
 import {eightDirections} from './cameras'
 import {initialObjects, setHidden} from './objects'
-import {DEFAULT_OUTPUT, loadDocument, saveDocument, SAVE_VERSION, type Document} from './save'
+import {loadDocument, saveDocument, SAVE_VERSION, type Document} from './save'
 import type {Reference} from './reference'
 import {
     clearSnapshots,
@@ -61,7 +61,7 @@ test('a document survives being written down and read back, byte for byte', () =
     expect(voxelAt(back.volume, 3, 0, 0)).toBe(voxelAt(volume, 3, 0, 0))
 })
 
-test('what version 2 added comes back too', () => {
+test('references, symmetry and output come back too', () => {
     const doc = document()
     const back = loadDocument(JSON.stringify(saveDocument(doc, 'car.gpix')))
 
@@ -70,28 +70,13 @@ test('what version 2 added comes back too', () => {
     expect(back?.output).toEqual(doc.output)
 })
 
-test('what version 3 added — where the model came from — comes back too', () => {
-    const doc = document()
+test('the generation prompt is the only provenance that comes back', () => {
+    const doc = {...document(), prompt: 'A compact stone tower'}
     const back = loadDocument(JSON.stringify(saveDocument(doc, 'tower.gpix')))
 
     expect(back?.version).toBe(SAVE_VERSION)
     expect(back?.volume.data).toEqual(doc.volume.data)
-})
-
-/*
- * Version 4 split the sprite cell into a width and a height. Everything before it could only be
- * square, so the height is not a missing field to default — it is `cell`, stated once, and filling
- * it with 64 would resize every old document's export.
- */
-test('a file written before cells could be oblong keeps the square it chose', () => {
-    const doc = document()
-    const written = saveDocument(doc, 'old.gpix') as unknown as Record<string, unknown>
-    const output = {...(written['output'] as Record<string, unknown>)}
-    delete output['cellH']
-    const back = loadDocument(JSON.stringify({...written, version: 3, output}))
-
-    expect(back?.output.cell).toBe(32)
-    expect(back?.output.cellH).toBe(32)
+    expect(back?.prompt).toBe('A compact stone tower')
 })
 
 test('an oblong cell survives the round trip', () => {
@@ -101,17 +86,18 @@ test('an oblong cell survives the round trip', () => {
     expect(back?.output.cellH).toBe(48)
 })
 
-test('a version 1 file still opens, with the fields it never had at their defaults', () => {
-    const doc = document()
-    const v2 = saveDocument(doc, 'old.gpix', 3)
-    const {references, symmetry, output, ...rest} = v2
-    const back = loadDocument(JSON.stringify({...rest, version: 1}))
+test('pre-reset version numbers are refused', () => {
+    const saved = saveDocument(document(), 'old.gpix')
+    expect(loadDocument(JSON.stringify({...saved, version: 4}))).toBeUndefined()
+})
 
-    expect(back?.version).toBe(1)
-    expect(back?.volume.data).toEqual(doc.volume.data)
-    expect(back?.references).toEqual([])
-    expect(back?.symmetry).toEqual({x: false, y: false, z: false, radial: false})
-    expect(back?.output).toEqual(DEFAULT_OUTPUT)
+test('version 1 has one current schema, with no migration defaults', () => {
+    const saved = saveDocument(document(), 'current.gpix') as unknown as Record<string, unknown>
+    const {output: _output, ...withoutOutput} = saved
+    expect(loadDocument(JSON.stringify(withoutOutput))).toBeUndefined()
+    expect(
+        loadDocument(JSON.stringify({...saved, prompt: {model: 'old provenance'}}))
+    ).toBeUndefined()
 })
 
 /*
