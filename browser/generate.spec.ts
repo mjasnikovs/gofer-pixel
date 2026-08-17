@@ -67,10 +67,7 @@ test('the real browser reaches Qwen, previews Front Left, and accepts a 32-cube 
         'aria-valuenow',
         '1'
     )
-    await expect(dialog.getByRole('slider', {name: 'Complexity'})).toHaveAttribute(
-        'aria-valuetext',
-        'medium'
-    )
+    await expect(dialog.getByRole('radio', {name: 'medium'})).toBeChecked()
     await expect(dialog.getByRole('spinbutton', {name: 'Temperature'})).toHaveValue('0')
 
     await dialog.getByRole('textbox', {name: 'Prompt'}).fill('Create a red apple with one leaf')

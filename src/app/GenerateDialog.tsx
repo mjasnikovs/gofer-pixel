@@ -1,6 +1,7 @@
 import {Button} from '@astryxdesign/core/Button'
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog'
 import {NumberInput} from '@astryxdesign/core/NumberInput'
+import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl'
 import {Slider} from '@astryxdesign/core/Slider'
 import {Text} from '@astryxdesign/core/Text'
 import {TextArea} from '@astryxdesign/core/TextArea'
@@ -77,18 +78,29 @@ const Candidate = ({
                 onAccept(state.candidate)
             }}
         >
-            <Thumbnail
-                volume={state.candidate.volume}
-                camera={camera.camera}
-                size={128}
-                className='generate-thumbnail'
-            />
-            <span>Candidate {String(index + 1)}</span>
-            <span className='generate-attempts'>
+            {/* The same shot-in-a-well the views strip draws, so a candidate reads as a tile. */}
+            <span className='view-shot'>
+                <Thumbnail
+                    volume={state.candidate.volume}
+                    camera={camera.camera}
+                    size={128}
+                    className='generate-thumbnail'
+                />
+            </span>
+            <Text
+                type='supporting'
+                maxLines={1}
+            >
+                Candidate {String(index + 1)}
+            </Text>
+            <Text
+                type='supporting'
+                color='disabled'
+            >
                 {state.candidate.attempts === 1 ?
                     '1 attempt'
                 :   `${String(state.candidate.attempts)} attempts`}
-            </span>
+            </Text>
         </button>
     )
 }
@@ -104,7 +116,7 @@ export const GenerateDialog = ({
 }) => {
     const [prompt, setPrompt] = useState('')
     const [count, setCount] = useState(1)
-    const [complexityIndex, setComplexityIndex] = useState(1)
+    const [complexity, setComplexity] = useState<Complexity>('medium')
     const [model, setModel] = useState<string>()
     const [serverError, setServerError] = useState<string>()
     const [imageError, setImageError] = useState<string>()
@@ -117,7 +129,6 @@ export const GenerateDialog = ({
     const controller = useRef<AbortController | undefined>(undefined)
     const input = useRef<HTMLInputElement | null>(null)
     const nextImageId = useRef(1)
-    const complexity = COMPLEXITIES[complexityIndex] ?? 'medium'
     const busy = generating || analyzing
 
     const stop = (): void => {
@@ -289,7 +300,11 @@ export const GenerateDialog = ({
             >
                 <section className='generate-images'>
                     <div className='generate-images-heading'>
-                        <div>
+                        {/*
+                         * Label over description, the way astryx stacks them on the Prompt field
+                         * below. Side by side in one line they read as a single sentence.
+                         */}
+                        <div className='generate-field-head'>
                             <Text type='body'>Reference images</Text>
                             <Text
                                 type='supporting'
@@ -432,18 +447,38 @@ export const GenerateDialog = ({
                         formatValue={value => String(value)}
                         onChange={setCount}
                     />
-                    <Slider
-                        label='Complexity'
-                        min={0}
-                        max={2}
-                        step={1}
-                        value={complexityIndex}
-                        isDisabled={busy || preparing}
-                        valueDisplay='text'
-                        marks={COMPLEXITIES.map((name, value) => ({value, label: name}))}
-                        formatValue={value => COMPLEXITIES[value] ?? 'medium'}
-                        onChange={setComplexityIndex}
-                    />
+                    {/*
+                     * Three named steps, so a segmented control and not a slider — astryx's own
+                     * Slider guidance says a step size that leaves only a few positions belongs in
+                     * a SegmentedControl, and the slider spelled its value twice: once as a mark
+                     * under the track and once as the text beside it.
+                     */}
+                    <div className='generate-field'>
+                        <Text
+                            type='supporting'
+                            color='disabled'
+                        >
+                            Complexity
+                        </Text>
+                        <SegmentedControl
+                            label='Complexity'
+                            size='sm'
+                            layout='fill'
+                            value={complexity}
+                            isDisabled={busy || preparing}
+                            onChange={chosen => {
+                                setComplexity(chosen as Complexity)
+                            }}
+                        >
+                            {COMPLEXITIES.map(name => (
+                                <SegmentedControlItem
+                                    key={name}
+                                    value={name}
+                                    label={name}
+                                />
+                            ))}
+                        </SegmentedControl>
+                    </div>
                     <NumberInput
                         label='Temperature'
                         value={0}
@@ -480,31 +515,36 @@ export const GenerateDialog = ({
                         ))}
                     </div>
                 )}
+            </div>
 
-                <div className='dialog-actions'>
-                    {generating && (
-                        <Text
-                            type='supporting'
-                            color='disabled'
-                        >
-                            {String(resultCount)} of {String(count)} complete
-                        </Text>
-                    )}
-                    <span className='spacer' />
-                    <Button
-                        label={analyzing ? 'Stop analysis' : 'Cancel'}
-                        variant='ghost'
-                        size='sm'
-                        onClick={analyzing ? stopAnalysis : close}
-                    />
-                    <Button
-                        label={generating ? 'Generating…' : 'Generate'}
-                        variant='primary'
-                        size='sm'
-                        isDisabled={!ready}
-                        onClick={start}
-                    />
-                </div>
+            {/*
+             * Outside the scrolling body, like Export's. Inside it the buttons rolled off the
+             * bottom the moment a candidate grid appeared — measured at a 1150 px window, neither
+             * Cancel nor Generate was on screen.
+             */}
+            <div className='generate-foot'>
+                {generating && (
+                    <Text
+                        type='supporting'
+                        color='disabled'
+                    >
+                        {String(resultCount)} of {String(count)} complete
+                    </Text>
+                )}
+                <span className='spacer' />
+                <Button
+                    label={analyzing ? 'Stop analysis' : 'Cancel'}
+                    variant='ghost'
+                    size='md'
+                    onClick={analyzing ? stopAnalysis : close}
+                />
+                <Button
+                    label={generating ? 'Generating…' : 'Generate'}
+                    variant='primary'
+                    size='md'
+                    isDisabled={!ready}
+                    onClick={start}
+                />
             </div>
         </Dialog>
     )

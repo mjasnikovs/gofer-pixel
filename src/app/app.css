@@ -369,7 +369,7 @@ body,
  * 216 px, so four of these are about 43 px each: supporting size fits, one step up does not.
  */
 .shape-lettered {
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     line-height: 1;
     color: var(--color-text-secondary);
 }
@@ -628,7 +628,7 @@ body,
 .object-count {
     flex: 0 0 auto;
     padding: 0 4px;
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     color: var(--color-text-disabled);
     font-variant-numeric: tabular-nums;
 }
@@ -659,7 +659,7 @@ body,
     border-radius: var(--radius-small);
     background: none;
     color: var(--color-text-disabled);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     cursor: pointer;
 }
 
@@ -1361,7 +1361,7 @@ body,
     align-items: center;
     margin-right: 4px;
     color: var(--color-text-disabled);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
 }
 
 .selection-action {
@@ -1375,7 +1375,7 @@ body,
     border-radius: var(--radius-small);
     background: none;
     color: var(--color-text-secondary);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     cursor: pointer;
 }
 
@@ -1420,7 +1420,7 @@ body,
     border-radius: var(--radius-small);
     background: none;
     color: var(--color-text-secondary);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     line-height: 1;
     cursor: pointer;
 }
@@ -1551,7 +1551,7 @@ body,
  * its own: it is two panes that each fill the dialog's height, and scrolling the settings column
  * would take the preview off with it — the preview is the whole claim of that dialog.
  */
-.astryx-dialog:not(:has(.export-dialog)) > div {
+.astryx-dialog:not(:has(.export-dialog, .generate)) > div {
     overflow-y: auto;
 }
 
@@ -1582,10 +1582,43 @@ body,
     margin-top: 8px;
 }
 
+/*
+ * ---- generate ----
+ *
+ * Same shape as Export and for the same reason: the body scrolls, the button row does not. Handed
+ * the blanket `overflow-y` on the wrapper instead, this dialog rolled its own footer off the bottom
+ * as soon as a candidate grid arrived — at a 1150 px window neither Cancel nor Generate was on
+ * screen. `min-height: 0` is what lets the body shrink far enough for the scroll to happen.
+ */
+.astryx-dialog:has(.generate) {
+    max-height: 92vh;
+}
+
 .generate {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* Pinned: the row with the buttons on it is the last thing allowed to be clipped. */
+.generate-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    flex: none;
+}
+
+/* A label over its description, which is how astryx stacks a field's own two lines. */
+.generate-field-head,
+.generate-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .generate-images {
@@ -1638,7 +1671,7 @@ body,
 
 .generate-drop-supporting {
     color: var(--color-text-disabled);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
 }
 
 .generate-image-grid {
@@ -1666,7 +1699,7 @@ body,
     overflow: hidden;
     margin-top: 4px;
     color: var(--color-text-disabled);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -1730,9 +1763,9 @@ body,
     cursor: pointer;
 }
 
+/* The views strip's hover, so the two tile grids in the app answer a pointer the same way. */
 .generate-completed:hover {
-    border-color: var(--color-accent);
-    background: var(--color-overlay-hover);
+    border-color: var(--color-border-emphasized);
 }
 
 .generate-thumbnail {
@@ -1745,7 +1778,7 @@ body,
 
 .generate-attempts {
     color: var(--color-text-disabled);
-    font-size: var(--font-size-supporting);
+    font-size: var(--font-size-sm);
 }
 
 .generate-waiting,
