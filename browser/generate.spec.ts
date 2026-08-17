@@ -108,8 +108,5 @@ test('the real browser reaches Qwen, previews Front Left, and accepts a 32-cube 
     })
     expect(request?.['temperature']).toBe(0)
     expect(request?.['reasoning_effort']).toBe('medium')
-    expect(request?.['tool_choice']).toEqual({
-        type: 'function',
-        function: {name: 'apply_voxel_edits'}
-    })
+    expect(request?.['tool_choice']).toBe('required')
 })

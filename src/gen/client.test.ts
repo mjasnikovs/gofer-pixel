@@ -66,10 +66,7 @@ test('the local client discovers the model, forces the safe tool, and retries ex
     expect(bodies[0]?.['temperature']).toBe(0)
     expect(bodies[0]?.['reasoning_effort']).toBe('medium')
     expect(bodies[0]?.['enable_thinking']).toBe(true)
-    expect(bodies[0]?.['tool_choice']).toEqual({
-        type: 'function',
-        function: {name: 'apply_voxel_edits'}
-    })
+    expect(bodies[0]?.['tool_choice']).toBe('required')
     const messages = bodies[1]?.['messages'] as readonly Record<string, unknown>[]
     expect(messages.some(message => String(message['content']).includes('2 disconnected'))).toBe(
         true

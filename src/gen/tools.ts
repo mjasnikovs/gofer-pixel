@@ -71,7 +71,5 @@ export const EDIT_TOOL = {
     }
 } as const
 
-export const FORCED_EDIT = {
-    type: 'function',
-    function: {name: 'apply_voxel_edits'}
-} as const
+/** llama.cpp accepts the string modes auto/none/required, not OpenAI's named-tool object. */
+export const FORCED_EDIT = 'required' as const
