@@ -8,6 +8,13 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {eightDirections} from '../doc/cameras'
 import {generateBatch} from '../gen/batch'
 import {qwenGenerator} from '../gen/client'
+import {
+    MAX_PROMPT_IMAGES,
+    preparePromptImage,
+    PROMPT_IMAGE_ACCEPT,
+    promptImageError,
+    type PreparedPromptImage
+} from '../gen/images'
 import type {CandidateResult, Complexity, GeneratedCandidate, Generator} from '../gen/types'
 import {Thumbnail} from './Thumbnail'
 
@@ -15,6 +22,7 @@ const LOCAL_QWEN = qwenGenerator()
 const COMPLEXITIES: readonly Complexity[] = ['simple', 'medium', 'complex']
 
 type CandidateState = {readonly status: 'pending'} | {readonly status: 'running'} | CandidateResult
+type DialogImage = PreparedPromptImage & {readonly id: number}
 
 const aborted = (error: unknown): boolean =>
     error instanceof DOMException && error.name === 'AbortError'
@@ -99,10 +107,18 @@ export const GenerateDialog = ({
     const [complexityIndex, setComplexityIndex] = useState(1)
     const [model, setModel] = useState<string>()
     const [serverError, setServerError] = useState<string>()
+    const [imageError, setImageError] = useState<string>()
     const [candidates, setCandidates] = useState<readonly CandidateState[]>([])
     const [generating, setGenerating] = useState(false)
+    const [analyzing, setAnalyzing] = useState(false)
+    const [preparing, setPreparing] = useState(false)
+    const [images, setImages] = useState<readonly DialogImage[]>([])
+    const [previousPrompt, setPreviousPrompt] = useState<string>()
     const controller = useRef<AbortController | undefined>(undefined)
+    const input = useRef<HTMLInputElement | null>(null)
+    const nextImageId = useRef(1)
     const complexity = COMPLEXITIES[complexityIndex] ?? 'medium'
+    const busy = generating || analyzing
 
     const stop = (): void => {
         controller.current?.abort()
@@ -128,7 +144,8 @@ export const GenerateDialog = ({
         }
     }, [generator])
 
-    const ready = prompt.trim().length > 0 && model !== undefined && !generating
+    const ready = prompt.trim().length > 0 && model !== undefined && !busy && !preparing
+    const analysisReady = images.length > 0 && model !== undefined && !busy && !preparing
     const resultCount = useMemo(
         () => candidates.filter(candidate => candidate.status === 'completed').length,
         [candidates]
@@ -137,6 +154,78 @@ export const GenerateDialog = ({
     const close = (): void => {
         stop()
         onClose()
+    }
+
+    const addImages = async (files: readonly File[]): Promise<void> => {
+        if (busy || preparing || files.length === 0) return
+        const room = MAX_PROMPT_IMAGES - images.length
+        if (room <= 0) {
+            setImageError(`A maximum of ${String(MAX_PROMPT_IMAGES)} images can be added.`)
+            return
+        }
+        const errors: string[] = []
+        const eligible: File[] = []
+        for (const file of files) {
+            const invalid = promptImageError(file)
+            if (invalid) errors.push(invalid)
+            else if (eligible.length < room) eligible.push(file)
+            else
+                errors.push(
+                    `${file.name}: the ${String(MAX_PROMPT_IMAGES)}-image limit was reached.`
+                )
+        }
+        setPreparing(true)
+        const prepared: DialogImage[] = []
+        for (const file of eligible) {
+            try {
+                prepared.push({...(await preparePromptImage(file)), id: nextImageId.current})
+                nextImageId.current += 1
+            } catch (error) {
+                errors.push(error instanceof Error ? error.message : String(error))
+            }
+        }
+        setImages(current => [...current, ...prepared])
+        setImageError(errors.length > 0 ? errors.join(' ') : undefined)
+        setPreparing(false)
+    }
+
+    const startAnalysis = (): void => {
+        if (!analysisReady) return
+        stop()
+        const active = new AbortController()
+        controller.current = active
+        setAnalyzing(true)
+        setServerError(undefined)
+        void generator
+            .analyze(
+                {
+                    images: images.map(image => ({name: image.name, url: image.url})),
+                    guidance: prompt,
+                    complexity
+                },
+                active.signal
+            )
+            .then(
+                result => {
+                    if (active.signal.aborted) return
+                    setPreviousPrompt(prompt)
+                    setPrompt(result.prompt)
+                    setCandidates([])
+                    setAnalyzing(false)
+                    controller.current = undefined
+                },
+                (error: unknown) => {
+                    if (aborted(error) || active.signal.aborted) return
+                    setServerError(error instanceof Error ? error.message : String(error))
+                    setAnalyzing(false)
+                    controller.current = undefined
+                }
+            )
+    }
+
+    const stopAnalysis = (): void => {
+        stop()
+        setAnalyzing(false)
     }
 
     const start = (): void => {
@@ -198,12 +287,135 @@ export const GenerateDialog = ({
                 className='generate'
                 data-testid='generate-dialog'
             >
+                <section className='generate-images'>
+                    <div className='generate-images-heading'>
+                        <div>
+                            <Text type='body'>Reference images</Text>
+                            <Text
+                                type='supporting'
+                                color='disabled'
+                            >
+                                Add up to 8 views. PNG, JPEG, or WebP; 10 MB each.
+                            </Text>
+                        </div>
+                        {images.length > 0 && (
+                            <Button
+                                label='Add images'
+                                variant='ghost'
+                                size='sm'
+                                isDisabled={busy || preparing || images.length >= MAX_PROMPT_IMAGES}
+                                onClick={() => {
+                                    input.current?.click()
+                                }}
+                            />
+                        )}
+                    </div>
+                    <input
+                        ref={input}
+                        className='generate-file-input'
+                        type='file'
+                        accept={PROMPT_IMAGE_ACCEPT}
+                        multiple
+                        aria-label='Reference images'
+                        onChange={event => {
+                            const files = Array.from(event.currentTarget.files ?? [])
+                            event.currentTarget.value = ''
+                            void addImages(files)
+                        }}
+                    />
+                    <button
+                        type='button'
+                        className='generate-drop'
+                        disabled={busy || preparing || images.length >= MAX_PROMPT_IMAGES}
+                        onClick={() => {
+                            input.current?.click()
+                        }}
+                        onDragOver={event => {
+                            event.preventDefault()
+                        }}
+                        onDrop={event => {
+                            event.preventDefault()
+                            void addImages(Array.from(event.dataTransfer.files))
+                        }}
+                    >
+                        <span>
+                            {preparing ? 'Preparing images…' : 'Drop reference images here'}
+                        </span>
+                        <span className='generate-drop-supporting'>
+                            {images.length > 0 ?
+                                `${String(images.length)} of ${String(MAX_PROMPT_IMAGES)} added`
+                            :   'or click to choose files'}
+                        </span>
+                    </button>
+                    {images.length > 0 && (
+                        <div
+                            className='generate-image-grid'
+                            aria-label='Reference image previews'
+                        >
+                            {images.map(image => (
+                                <figure
+                                    key={image.id}
+                                    className='generate-image'
+                                >
+                                    <img
+                                        src={image.url}
+                                        alt={image.name}
+                                    />
+                                    <figcaption title={image.name}>{image.name}</figcaption>
+                                    <button
+                                        type='button'
+                                        aria-label={`Remove ${image.name}`}
+                                        disabled={busy || preparing}
+                                        onClick={() => {
+                                            setImages(current =>
+                                                current.filter(item => item.id !== image.id)
+                                            )
+                                            setImageError(undefined)
+                                        }}
+                                    >
+                                        ×
+                                    </button>
+                                </figure>
+                            ))}
+                        </div>
+                    )}
+                    {imageError && (
+                        <Text
+                            type='supporting'
+                            color='primary'
+                        >
+                            {imageError}
+                        </Text>
+                    )}
+                    <div className='generate-image-actions'>
+                        <Button
+                            label={analyzing ? 'Analyzing…' : 'Analyze images'}
+                            variant='secondary'
+                            size='sm'
+                            isDisabled={!analysisReady}
+                            onClick={startAnalysis}
+                        />
+                        {previousPrompt !== undefined && !analyzing && (
+                            <Button
+                                label='Restore previous prompt'
+                                variant='ghost'
+                                size='sm'
+                                isDisabled={generating}
+                                onClick={() => {
+                                    setPrompt(previousPrompt)
+                                    setPreviousPrompt(undefined)
+                                }}
+                            />
+                        )}
+                    </div>
+                </section>
+
                 <TextArea
                     label='Prompt'
                     description='Describe one object and the silhouette, parts, colours, and orientation that identify it.'
                     value={prompt}
                     rows={4}
-                    isDisabled={generating}
+                    isDisabled={busy || preparing}
                     onChange={setPrompt}
                     placeholder='A compact red race car with four attached wheels, dark windows, headlights, and a rear spoiler…'
                 />
@@ -215,7 +427,7 @@ export const GenerateDialog = ({
                         max={12}
                         step={1}
                         value={count}
-                        isDisabled={generating}
+                        isDisabled={busy || preparing}
                         valueDisplay='text'
                         formatValue={value => String(value)}
                         onChange={setCount}
@@ -226,7 +438,7 @@ export const GenerateDialog = ({
                         max={2}
                         step={1}
                         value={complexityIndex}
-                        isDisabled={generating}
+                        isDisabled={busy || preparing}
                         valueDisplay='text'
                         marks={COMPLEXITIES.map((name, value) => ({value, label: name}))}
                         formatValue={value => COMPLEXITIES[value] ?? 'medium'}
@@ -280,10 +492,10 @@ export const GenerateDialog = ({
                     )}
                     <span className='spacer' />
                     <Button
-                        label='Cancel'
+                        label={analyzing ? 'Stop analysis' : 'Cancel'}
                         variant='ghost'
                         size='sm'
-                        onClick={close}
+                        onClick={analyzing ? stopAnalysis : close}
                     />
                     <Button
                         label={generating ? 'Generating…' : 'Generate'}

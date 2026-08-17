@@ -9,6 +9,7 @@ test('a batch is sequential and reports every independent candidate', async () =
     const seeds: number[] = []
     const generator: Generator = {
         model: async () => 'qwen',
+        analyze: async request => ({prompt: request.guidance, attempts: 1}),
         generate: async request => {
             active += 1
             maximum = Math.max(maximum, active)
@@ -36,6 +37,7 @@ test('one failed candidate does not stop the remaining queue', async () => {
     let calls = 0
     const generator: Generator = {
         model: async () => 'qwen',
+        analyze: async request => ({prompt: request.guidance, attempts: 1}),
         generate: async request => {
             calls += 1
             if (calls === 1) throw new Error('three rejected attempts')
@@ -59,6 +61,7 @@ test('an aborted queue starts no next candidate', async () => {
     let calls = 0
     const generator: Generator = {
         model: async () => 'qwen',
+        analyze: async request => ({prompt: request.guidance, attempts: 1}),
         generate: async request => {
             calls += 1
             controller.abort()

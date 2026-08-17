@@ -28,6 +28,33 @@ Spend detail where it changes silhouette or identity; do not fill the entire gri
 export const correctionPrompt =
     'The validator rejected the batch. Correct the exact error while preserving the requested object, then call the tool again.'
 
+export const IMAGE_PROMPT_SYSTEM = `You write precise prompts for a 32x32x32 voxel modeller from
+one or more reference images of the same intended subject. Infer viewing angles automatically and
+combine the visible evidence into one coherent object. Describe only the dominant foreground
+subject unless the artist's guidance names another target. Infer hidden structure conservatively.
+Do not invent unsupported decorations, logos, text, colours, parts, or scenery. Exclude the image
+background, floor, shadows, display stand, and unrelated objects. Return exactly one 80-180 word
+paragraph through set_generation_prompt. It must state the subject, intended orientation,
+proportions, silhouette, connected structural parts, colours, materials, and visible asymmetry that
+matter in a low-resolution voxel model. Explicitly say how normally separate wheels, limbs, fins,
+wings, ornaments, or similar parts attach to the core with face-contacting axles, struts, roots, or
+supports; never merely list them as floating parts. Do not mention references, images, uncertainty,
+confidence, instructions, or the analysis process. Output no prose outside the required tool call.`
+
+const DETAIL: Record<Complexity, string> = {
+    simple: 'Prioritize the defining silhouette and only essential large parts.',
+    medium: 'Balance a clean silhouette with the secondary parts that establish identity.',
+    complex: 'Include fine structural and colour details when the images clearly support them.'
+}
+
+export const imagePrompt = (guidance: string, complexity: Complexity): string => {
+    const hint = guidance.trim()
+    return `Target voxel complexity: ${complexity}. ${DETAIL[complexity]}
+${hint ? `Artist guidance to follow and expand: ${hint}` : 'No artist guidance was supplied.'}
+Inspect all supplied views together. Make every part's attachment path explicit, then call
+set_generation_prompt with the finished paragraph.`
+}
+
 /** A short object-list label, kept directly traceable to what the artist wrote. */
 export const nameFromPrompt = (prompt: string): string => {
     const first =

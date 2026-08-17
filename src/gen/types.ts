@@ -8,6 +8,22 @@ export interface GenerationRequest {
     readonly seed: number
 }
 
+export interface PromptImage {
+    readonly name: string
+    readonly url: string
+}
+
+export interface PromptAnalysisRequest {
+    readonly images: readonly PromptImage[]
+    readonly guidance: string
+    readonly complexity: Complexity
+}
+
+export interface PromptAnalysis {
+    readonly prompt: string
+    readonly attempts: number
+}
+
 export interface GeneratedCandidate {
     readonly volume: Volume
     readonly prompt: string
@@ -25,6 +41,10 @@ export type CandidateResult =
 
 export interface Generator {
     readonly model: (signal?: AbortSignal) => Promise<string>
+    readonly analyze: (
+        request: PromptAnalysisRequest,
+        signal: AbortSignal
+    ) => Promise<PromptAnalysis>
     readonly generate: (
         request: GenerationRequest,
         signal: AbortSignal

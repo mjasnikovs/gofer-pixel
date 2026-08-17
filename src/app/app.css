@@ -1588,6 +1588,116 @@ body,
     gap: 16px;
 }
 
+.generate-images {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.generate-images-heading,
+.generate-image-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.generate-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.generate-drop {
+    display: flex;
+    min-height: 72px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 12px;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-container);
+    background: var(--color-background-muted);
+    color: var(--color-text-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+.generate-drop:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-overlay-hover);
+}
+
+.generate-drop:disabled {
+    color: var(--color-text-disabled);
+    cursor: default;
+}
+
+.generate-drop-supporting {
+    color: var(--color-text-disabled);
+    font-size: var(--font-size-supporting);
+}
+
+.generate-image-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.generate-image {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+}
+
+.generate-image img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-element);
+    object-fit: cover;
+}
+
+.generate-image figcaption {
+    overflow: hidden;
+    margin-top: 4px;
+    color: var(--color-text-disabled);
+    font-size: var(--font-size-supporting);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.generate-image > button {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-background-card);
+    color: var(--color-text-primary);
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.generate-image > button:disabled {
+    color: var(--color-text-disabled);
+    cursor: default;
+}
+
+.generate-image-actions {
+    justify-content: flex-start;
+}
+
 .generate-controls {
     display: grid;
     grid-template-columns: 1fr 1fr 132px;
@@ -1673,6 +1783,10 @@ body,
 @media (max-width: 680px) {
     .generate-controls {
         grid-template-columns: 1fr;
+    }
+
+    .generate-image-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

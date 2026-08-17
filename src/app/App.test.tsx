@@ -313,6 +313,7 @@ test('a .gpix on the disk opens over what is on screen', async () => {
 test('the generate menu item opens the local-Qwen dialog', async () => {
     const generator: Generator = {
         model: async () => 'Qwen-test',
+        analyze: async request => ({prompt: request.guidance, attempts: 1}),
         generate: async request => ({
             volume: createVolume(32, 32, 32),
             prompt: request.prompt,
@@ -348,6 +349,7 @@ test('selecting a generated candidate replaces the document and forgets its save
     }
     const generator: Generator = {
         model: async () => 'Qwen-test',
+        analyze: async request => ({prompt: request.guidance, attempts: 1}),
         generate: async request => ({volume: built, prompt: request.prompt, attempts: 1})
     }
     const mounted = await mount(memoryStore(), files, generator)

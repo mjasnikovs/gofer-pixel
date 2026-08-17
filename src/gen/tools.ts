@@ -73,3 +73,17 @@ export const EDIT_TOOL = {
 
 /** llama.cpp accepts the string modes auto/none/required, not OpenAI's named-tool object. */
 export const FORCED_EDIT = 'required' as const
+
+export const PROMPT_TOOL = {
+    type: 'function',
+    function: {
+        name: 'set_generation_prompt',
+        description: 'Return the single image-informed prompt to use for voxel generation.',
+        parameters: {
+            type: 'object',
+            properties: {prompt: {type: 'string'}},
+            required: ['prompt'],
+            additionalProperties: false
+        }
+    }
+} as const
