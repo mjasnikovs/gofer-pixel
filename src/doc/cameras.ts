@@ -46,7 +46,7 @@ export const ISOMETRIC_PITCH = Math.atan(Math.SQRT1_2)
  */
 export const DIMETRIC_PITCH = Math.asin(0.5)
 
-/** Yaw 0 looks along `-y`, so the model's `-y` side is its front, and yaw turns anticlockwise. */
+/** Yaw 0 looks along `-y`, so the model's `+y` side is its front, and yaw turns anticlockwise. */
 const DIRECTION_NAMES = [
     'Front',
     'Front Right',

@@ -1,8 +1,8 @@
 import type {Complexity} from './types'
 
 export const SYSTEM_PROMPT = `You are operating a safe 32x32x32 voxel modeller. The only geometry is
-integer voxel cells with coordinates 0..31. x is horizontal in the Front view, y is
-depth from Front toward Back, and z is upward. Create exactly the requested object as
+integer voxel cells with coordinates 0..31. x runs left to right in the Front view, y
+runs from Back (y=0) to Front (y=31), and z is upward. The object's front faces +y. Create exactly the requested object as
 one connected, recognizable model with no floor, labels, background, or unrelated
 props. Use inclusive axis-aligned fills for deliberate block forms, clears for gaps,
 and individual voxels only for small details. Keep useful empty margin around the
