@@ -47,6 +47,7 @@ import {
     freshenPalette,
     fromHexPalette,
     remember,
+    usedColors,
     withColor
 } from '../doc/palette'
 import {
@@ -987,7 +988,11 @@ const step = (state: AppState, action: AppAction): AppState => {
 
         case 'palette-load': {
             if (state.paletteLocked) return state
-            const palette = fromHexPalette(action.text, state.volume.palette)
+            const palette = fromHexPalette(
+                action.text,
+                state.volume.palette,
+                usedColors(state.volume)
+            )
             return {...state, volume: {...state.volume, palette}}
         }
 

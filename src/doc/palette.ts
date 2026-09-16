@@ -99,7 +99,11 @@ export const projectPalette = (
      * as long as the palette has real colours, and no longer.
      */
     for (let index = 1; index < 256 && swatches.length < limit; index += 1) {
-        if (!used.has(index) && !isFiller(volume.palette, ramp, index)) {
+        if (
+            !used.has(index)
+            && !isFiller(volume.palette, ramp, index)
+            && !isCleared(volume.palette, index)
+        ) {
             swatches.push({index, css: cssAt(volume.palette, index), isUsed: false})
         }
     }
@@ -120,6 +124,17 @@ const isFiller = (palette: Uint8Array, ramp: Uint8Array, index: number): boolean
     || (palette[index * 4] === ramp[index * 4]
         && palette[index * 4 + 1] === ramp[index * 4 + 1]
         && palette[index * 4 + 2] === ramp[index * 4 + 2])
+
+/**
+ * Whether slot `index` was emptied on purpose, by loading a palette shorter than 255 colours.
+ *
+ * Alpha 1 is the mark. Nothing renders alpha, so the byte is free. It cannot be alpha 0, because
+ * that is filler, and `freshenPalette` would lay DB32 back into it the next time the document opens.
+ */
+const CLEARED = 1
+
+const isCleared = (palette: Uint8Array, index: number): boolean =>
+    palette[index * 4 + 3] === CLEARED
 
 /**
  * Make sure every DB32 colour is somewhere in the palette, using only the slots nobody wants.
@@ -145,7 +160,9 @@ export const freshenPalette = (volume: Volume): Uint8Array => {
     // would otherwise read as filler and earn the palette a second, duplicate white.
     const holds = (rgb: readonly [number, number, number]): boolean => {
         for (let index = 1; index < 256; index += 1) {
-            if (!used.has(index) && isFiller(palette, ramp, index)) continue
+            if (!used.has(index) && (isFiller(palette, ramp, index) || isCleared(palette, index))) {
+                continue
+            }
             if (
                 palette[index * 4] === rgb[0]
                 && palette[index * 4 + 1] === rgb[1]
@@ -161,7 +178,12 @@ export const freshenPalette = (volume: Volume): Uint8Array => {
     for (const entry of DB32) {
         const rgb = parseHex(entry)
         if (!rgb || holds(rgb)) continue
-        while (slot < 256 && (used.has(slot) || !isFiller(palette, ramp, slot))) slot += 1
+        while (
+            slot < 256
+            && (used.has(slot) || isCleared(palette, slot) || !isFiller(palette, ramp, slot))
+        ) {
+            slot += 1
+        }
         if (slot >= 256) break
         palette.set([rgb[0], rgb[1], rgb[2], 255], slot * 4)
     }
@@ -222,11 +244,19 @@ export const toHexPalette = (palette: Uint8Array): string => {
 /**
  * Read a `.hex` file back, filling from entry 1 on.
  *
+ * The file is the whole palette. Every slot after its last colour is cleared, or an 8-colour file
+ * would load as 8 new colours on top of the old 32. A slot the model paints with keeps its colour,
+ * because clearing it would blacken the artwork.
+ *
  * A line that is not six hex digits is skipped rather than rejected, which is how the comments and
  * headers that real palette files carry get past. Anything after entry 255 is dropped rather than
  * wrapping onto entry 1 and quietly recolouring the model.
  */
-export const fromHexPalette = (text: string, base: Uint8Array): Uint8Array => {
+export const fromHexPalette = (
+    text: string,
+    base: Uint8Array,
+    used: ReadonlySet<number> = new Set()
+): Uint8Array => {
     const palette = new Uint8Array(base)
     let index = 1
     for (const line of text.split(/\r?\n/)) {
@@ -234,6 +264,9 @@ export const fromHexPalette = (text: string, base: Uint8Array): Uint8Array => {
         if (!rgb || index > 255) continue
         palette.set([rgb[0], rgb[1], rgb[2], 255], index * 4)
         index += 1
+    }
+    for (; index < 256; index += 1) {
+        if (!used.has(index)) palette.set([0, 0, 0, CLEARED], index * 4)
     }
     return palette
 }

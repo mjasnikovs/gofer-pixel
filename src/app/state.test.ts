@@ -19,6 +19,7 @@ import type {ViewportPointer} from '../viewport/orbit'
 import {readVox} from '../vox/vox-file'
 import {loadDocument, saveDocument} from '../doc/save'
 import {newDocument} from '../doc/templates'
+import {colorCss, projectPalette, usedColors, type Swatch} from '../doc/palette'
 import {
     asDocument,
     GHOST_CELLS,
@@ -1248,6 +1249,24 @@ test('loading a palette replaces the colours and leaves every voxel where it was
     expect([...loaded.volume.palette.subarray(4, 8)]).toEqual([255, 0, 0, 255])
     expect([...loaded.volume.palette.subarray(12, 16)]).toEqual([0, 0, 255, 255])
     expect(loaded.volume.data).toBe(state.volume.data)
+})
+
+test('loading a short palette shows its colours and nothing else, and stays that way reopened', () => {
+    const state = fresh()
+    const used = usedColors(state.volume)
+    const hometown = '291f15\n3a5234\n755b3e\n6e8a3b\n8ca3ff\nfae6cd\nc2a988\nde6e54\n'
+    const loaded = reduce(state, {type: 'palette-load', text: hometown})
+    const unused = (next: AppState): Swatch[] =>
+        projectPalette(next.volume).filter(({isUsed}) => !isUsed)
+    expect(unused(loaded).length).toBeLessThanOrEqual(8)
+    expect(projectPalette(loaded.volume).length).toBeLessThanOrEqual(8 + used.size)
+    // A slot past the file that the model paints with keeps its colour.
+    for (const index of [...used].filter(slot => slot > 8)) {
+        expect(colorCss(loaded.volume, index)).toBe(colorCss(state.volume, index))
+    }
+    // Reopening freshens the palette, and that must not lay DB32 back in.
+    const reopened = initialState(loaded.volume, 'reopened')
+    expect(projectPalette(reopened.volume)).toEqual(projectPalette(loaded.volume))
 })
 
 /*

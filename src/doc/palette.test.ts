@@ -113,7 +113,7 @@ test('a palette file with junk in it loads the colours and skips the rest', () =
     const loaded = fromHexPalette('; Lospec\n\nff0000\nnot a colour\n#00ff00\n', base)
     expect([...loaded.subarray(4, 8)]).toEqual([255, 0, 0, 255])
     expect([...loaded.subarray(8, 12)]).toEqual([0, 255, 0, 255])
-    expect([...loaded.subarray(12, 16)]).toEqual([0, 0, 0, 0])
+    expect([...loaded.subarray(12, 16)]).toEqual([0, 0, 0, 1])
 })
 
 test('writing one palette entry leaves the rest of the palette alone', () => {
