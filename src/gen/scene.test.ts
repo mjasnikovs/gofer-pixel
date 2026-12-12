@@ -8,7 +8,7 @@ test('materials, fills, clears and voxels land in that order on a 32-cube', () =
             {name: 'red', color: '#ff0000'},
             {name: 'white', color: 'ffffff'}
         ],
-        fills: [{min: [10, 10, 10], max: [12, 12, 12], material: 'red'}],
+        fills: [{min: [4, 10, 0], max: [27, 12, 12], material: 'red'}],
         clears: [{min: [11, 11, 11], max: [11, 11, 11]}],
         voxels: [[11, 11, 11, 'white']]
     })
@@ -19,7 +19,7 @@ test('materials, fills, clears and voxels land in that order on a 32-cube', () =
     expect(volume.palette.slice(4, 12)).toEqual(
         Uint8Array.from([255, 0, 0, 255, 255, 255, 255, 255])
     )
-    expect(volume.owner.filter(value => value === 1)).toHaveLength(27)
+    expect(volume.owner.filter(value => value === 1)).toHaveLength(24 * 3 * 13)
 })
 
 test('a disconnected tool batch is rejected whole', () => {
@@ -32,6 +32,26 @@ test('a disconnected tool batch is rejected whole', () => {
             ]
         })
     ).toThrow('2 disconnected components')
+})
+
+test('a model that does not span 24 cells on some axis is rejected', () => {
+    expect(() =>
+        applyVoxelEdits({
+            materials: [{name: 'stone', color: '#888888'}],
+            fills: [{min: [10, 10, 10], max: [21, 12, 12], material: 'stone'}]
+        })
+    ).toThrow('spans only 12 cells')
+})
+
+test('a floating model is dropped so its lowest voxel sits on the floor', () => {
+    const volume = applyVoxelEdits({
+        materials: [{name: 'stone', color: '#888888'}],
+        fills: [{min: [2, 2, 5], max: [27, 4, 8], material: 'stone'}]
+    })
+    expect(voxelAt(volume, 2, 2, 0)).toBe(1)
+    expect(voxelAt(volume, 27, 4, 3)).toBe(1)
+    expect(voxelAt(volume, 2, 2, 4)).toBe(0)
+    expect(volume.owner.filter(value => value === 1)).toHaveLength(26 * 3 * 4)
 })
 
 test('coordinates are JSON integers in 0..31 and boxes cannot run backwards', () => {

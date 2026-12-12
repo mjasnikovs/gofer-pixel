@@ -70,7 +70,7 @@ test('the local client discovers the model, forces the safe tool, and retries ex
         return answer(
             {
                 materials: [{name: 'red', color: '#ff0000'}],
-                fills: [{min: [10, 10, 10], max: [12, 12, 12], material: 'red'}]
+                fills: [{min: [4, 10, 10], max: [27, 12, 12], material: 'red'}]
             },
             'good'
         )
@@ -82,7 +82,7 @@ test('the local client discovers the model, forces the safe tool, and retries ex
     )
 
     expect(candidate.attempts).toBe(2)
-    expect(voxelAt(candidate.volume, 11, 11, 11)).toBe(1)
+    expect(voxelAt(candidate.volume, 11, 11, 1)).toBe(1)
     expect(bodies).toHaveLength(2)
     expect(bodies[0]?.['model']).toBe('Qwen-local')
     expect(bodies[0]?.['temperature']).toBe(0)
@@ -108,7 +108,7 @@ test('a transient server failure consumes one attempt rather than failing the ca
         return answer(
             {
                 materials: [{name: 'stone', color: '#777777'}],
-                fills: [{min: [4, 4, 4], max: [5, 5, 5], material: 'stone'}]
+                fills: [{min: [4, 4, 4], max: [27, 5, 5], material: 'stone'}]
             },
             'retry'
         )
@@ -184,7 +184,7 @@ test('voxel generation remains text-only after image analysis', async () => {
             :   answer(
                     {
                         materials: [{name: 'red', color: '#ff0000'}],
-                        fills: [{min: [4, 4, 4], max: [5, 5, 5], material: 'red'}]
+                        fills: [{min: [4, 4, 4], max: [27, 5, 5], material: 'red'}]
                     },
                     'voxels'
                 )

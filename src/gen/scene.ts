@@ -168,6 +168,41 @@ const components = (volume: Volume): number => {
     return count
 }
 
+/** A small model wastes the grid; the prompt asks for this, and the validator holds it. */
+export const MIN_SPAN = 24
+
+const longestSpan = (volume: Volume): number => {
+    const min = [volume.sx, volume.sy, volume.sz]
+    const max = [-1, -1, -1]
+    for (let z = 0; z < volume.sz; z += 1)
+        for (let y = 0; y < volume.sy; y += 1)
+            for (let x = 0; x < volume.sx; x += 1) {
+                if (volume.data[voxelIndex(volume, x, y, z)] === 0) continue
+                const at = [x, y, z]
+                for (let axis = 0; axis < 3; axis += 1) {
+                    const value = at[axis] ?? 0
+                    if (value < (min[axis] ?? 0)) min[axis] = value
+                    if (value > (max[axis] ?? 0)) max[axis] = value
+                }
+            }
+    return Math.max(...max.map((value, axis) => value - (min[axis] ?? 0) + 1))
+}
+
+/** The model sits on the floor: shift it down so its lowest voxel lands on z = 0. */
+const ground = (volume: Volume): void => {
+    const layer = volume.sx * volume.sy
+    let lowest = 0
+    while (
+        lowest < volume.sz
+        && !volume.data.subarray(lowest * layer, (lowest + 1) * layer).some(value => value !== 0)
+    ) {
+        lowest += 1
+    }
+    if (lowest === 0 || lowest >= volume.sz) return
+    volume.data.copyWithin(0, lowest * layer)
+    volume.data.fill(0, (volume.sz - lowest) * layer)
+}
+
 /** Parse, apply in the benchmark's exact order, then expose the volume only after every check. */
 export const applyVoxelEdits = (input: unknown): Volume => {
     const edits = readEdits(input)
@@ -208,6 +243,13 @@ export const applyVoxelEdits = (input: unknown): Volume => {
             `the resulting model has ${String(count)} disconnected components; it must remain one connected voxel model`
         )
     }
+    const span = longestSpan(volume)
+    if (span < MIN_SPAN) {
+        throw new Error(
+            `the model spans only ${String(span)} cells on its longest axis; it must span at least ${String(MIN_SPAN)} of the 32 cells, so scale it up`
+        )
+    }
+    ground(volume)
     for (const [index, paletteIndex] of volume.data.entries()) {
         if (paletteIndex !== 0) volume.owner[index] = 1
     }

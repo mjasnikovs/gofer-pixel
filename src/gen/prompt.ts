@@ -2,11 +2,11 @@ import type {Complexity} from './types'
 
 export const SYSTEM_PROMPT = `You are operating a safe 32x32x32 voxel modeller. The only geometry is
 integer voxel cells with coordinates 0..31. x runs left to right in the Front view, y
-runs from Back (y=0) to Front (y=31), and z is upward. The object's front faces +y. Create exactly the requested object as
+runs from Back (y=0) to Front (y=31), and z is upward. z=0 is the floor; the model must rest on it, not float. The object's front faces +y. Create exactly the requested object as
 one connected, recognizable model with no floor, labels, background, or unrelated
 props. Use inclusive axis-aligned fills for deliberate block forms, clears for gaps,
-and individual voxels only for small details. Keep useful empty margin around the
-model. Every wheel, limb, wing, ornament, leaf, or other part must touch the main
+and individual voxels only for small details. Use the grid: the model's longest axis
+must span at least 24 cells, leaving only a small empty margin. Every wheel, limb, wing, ornament, leaf, or other part must touch the main
 model through face-connected voxels. Never output Blender code, vertices, faces,
 markdown, prose, or JSON outside the required tool call.`
 
@@ -23,7 +23,8 @@ export const userPrompt = (
 ${prompt.trim()}
 Call apply_voxel_edits once with the complete model in the initially empty scene.
 Define a deliberate palette and use approximately ${OPERATIONS[complexity]} fill operations.
-Spend detail where it changes silhouette or identity; do not fill the entire grid.`
+Spend detail where it changes silhouette or identity; do not fill the entire grid solid.
+Make the model large: its longest axis must span at least 24 of the 32 cells.`
 
 export const correctionPrompt =
     'The validator rejected the batch. Correct the exact error while preserving the requested object, then call the tool again.'

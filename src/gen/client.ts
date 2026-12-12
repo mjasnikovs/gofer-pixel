@@ -76,9 +76,6 @@ const messageFrom = (value: unknown): ChatMessage => {
     return message as ChatMessage
 }
 
-const tokenLimit = (complexity: GenerationRequest['complexity']): number =>
-    ({simple: 5120, medium: 7168, complex: 6144})[complexity]
-
 const promptFrom = (call: ToolCall | undefined): string => {
     if (call?.function?.name !== 'set_generation_prompt' || !call.function.arguments) {
         throw new Error('model returned no set_generation_prompt tool call')
@@ -136,8 +133,7 @@ export const qwenGenerator = (baseUrl = BASE_URL, requester: Fetcher = fetch): G
                         reasoning_effort: 'medium',
                         enable_thinking: true,
                         chat_template_kwargs: {enable_thinking: true},
-                        max_tokens: tokenLimit(request.complexity),
-                        seed: request.seed,
+                        seed: request.seed + (attempt - 1) * 1000,
                         temperature: 0,
                         tools: [EDIT_TOOL],
                         tool_choice: FORCED_EDIT
@@ -225,7 +221,6 @@ export const qwenGenerator = (baseUrl = BASE_URL, requester: Fetcher = fetch): G
                         reasoning_effort: 'medium',
                         enable_thinking: true,
                         chat_template_kwargs: {enable_thinking: true},
-                        max_tokens: 4096,
                         seed: 42,
                         temperature: 0,
                         tools: [PROMPT_TOOL],
